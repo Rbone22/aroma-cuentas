@@ -76,6 +76,8 @@ label input,label select{display:block;width:100%;margin-top:4px;padding:11px 12
 .btn{border-radius:999px}.seg,.seg button{border-radius:999px}.seg .on{background:var(--main);color:var(--on)}
 .list{border-radius:20px}h1{font-weight:800;color:var(--main)}
 input[type=checkbox]{accent-color:var(--main)}
+[hidden]{display:none!important}
+#q{display:block;width:100%;font-size:16px;min-height:46px;padding:11px 18px;margin:6px 0 12px;background:var(--card);border:1px solid var(--line);border-radius:999px;-webkit-appearance:none}
 </style>
 </head>
 <body>
@@ -129,12 +131,18 @@ const views={
   <div><span class="mut">Unidades vendidas</span><b>${v.reduce((t,s)=>t+s.datos.cant,0)}</b></div><div><span class="mut">Por cobrar en total</span><b>${money(sales().reduce((t,s)=>t+owes(s),0))}</b></div></div></section>
   <h2>Últimas ventas</h2>${list(v.slice(0,8).map(saleRow),all('producto').length?'No hay ventas en este período.':'Agrega tu primer perfume en la pestaña Perfumes y luego anota la venta.')}`},
  ventas(){return list(sales().map(saleRow),'Todavía no hay ventas.')},
- perfumes(){return list(all('producto').sort((a,b)=>a.datos.nombre.localeCompare(b.datos.nombre,'es')).map(p=>{const n=stock(p.id);return `<button class="it" data-a="producto" data-id="${p.id}">${pic(p)||av(p.datos.nombre)}<span><b>${esc(p.datos.nombre)}</b><small>${p.datos.costo?'Costo '+money(p.datos.costo):'<span class="tag">Falta el costo</span>'}<br>Precio ${money(p.datos.precio)}</small></span><span class="r">${n>0?`<b>${n}</b><small>quedan</small>`:`<span class="tag">${n<0?'Faltan '+-n:'Agotado'}</span>`}</span></button>`}),'Agrega un perfume con su costo, su precio y cuántos tienes.')},
+ perfumes(){return (all('producto').length?`<input id="q" type="search" placeholder="Buscar producto" aria-label="Buscar producto" autocomplete="off" value="${esc(q)}"><div class="empty" id="nada" role="status" hidden></div>`:'')+list(all('producto').sort((a,b)=>a.datos.nombre.localeCompare(b.datos.nombre,'es')).map(p=>{const n=stock(p.id);return `<button class="it" data-a="producto" data-id="${p.id}">${pic(p)||av(p.datos.nombre)}<span><b>${esc(p.datos.nombre)}</b><small>${p.datos.costo?'Costo '+money(p.datos.costo):'<span class="tag">Falta el costo</span>'}<br>Precio ${money(p.datos.precio)}</small></span><span class="r">${n>0?`<b>${n}</b><small>quedan</small>`:`<span class="tag">${n<0?'Faltan '+-n:'Agotado'}</span>`}</span></button>`}),'Agrega un perfume con su costo, su precio y cuántos tienes.')},
  deudas(){const m={};sales().filter(s=>owes(s)>0).forEach(s=>{const c=m[key(s.datos.cliente)]??={n:s.datos.cliente,t:0,q:0};c.t+=owes(s);c.q++});
   return list(Object.entries(m).sort((a,b)=>b[1].t-a[1].t).map(([k,c])=>`<button class="it" data-a="cliente" data-id="${esc(k)}">${av(c.n)}<span><b>${esc(c.n)}</b><small>${c.q} ${c.q>1?'ventas pendientes':'venta pendiente'}</small></span><span class="r"><b>${money(c.t)}</b></span></button>`),'Nadie te debe nada.')}
 };
 const tabs={inicio:'Inicio',ventas:'Ventas',perfumes:'Perfumes',deudas:'Me deben'};
-function draw(){$('#title').textContent=tab==='inicio'?'Aroma Cuentas':tabs[tab];$('#main').innerHTML=views[tab]();
+let q='';
+const plain=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function filter(){if(!$('#q'))return;const w=plain(q).split(/\s+/).filter(Boolean);let n=0;
+ document.querySelectorAll('#main .it').forEach(b=>{const t=plain(b.querySelector('b').textContent);b.hidden=!w.every(x=>t.includes(x));if(!b.hidden)n++});
+ $('#main .list').hidden=!n;$('#nada').hidden=!!n;$('#nada').textContent=n?'':`No tienes ningún producto con «${q.trim()}».`}
+document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;filter()}});
+function draw(){const typing=document.activeElement?.id==='q';$('#title').textContent=tab==='inicio'?'Aroma Cuentas':tabs[tab];$('#main').innerHTML=views[tab]();filter();if(typing&&$('#q')){$('#q').focus();$('#q').setSelectionRange(q.length,q.length)}
  $('#nav').innerHTML=Object.entries(tabs).map(([k,n])=>`<button data-a="tab" data-id="${k}" class="${tab===k?'on':''}" ${tab===k?'aria-current="page"':''}>${n}</button>`).join('');
  $('#fab').textContent=tab==='perfumes'?'+ Perfume':'+ Venta'}
 function sheet(t,h){$('#sheet').innerHTML=`<div class="top"><h2>${esc(t)}</h2><button data-a="cerrar">Cerrar</button></div>${h}`;if(!$('#dlg').open)$('#dlg').showModal();$('#dlg').scrollTop=0}
@@ -212,7 +220,7 @@ async function sync(){if(!cfg.token)return false;if(busy){later();return true}bu
 function later(){clearTimeout(timer);timer=setTimeout(sync,1500)}
 addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});setInterval(()=>{if(!document.hidden)sync()},6e4);
 
-const act={tab(i){tab=i;draw();scrollTo(0,0)},per(i){period=i;draw()},cerrar:close,venta:saleView,producto:prodForm,cliente:clientView,
+const act={tab(i){tab=i;q='';draw();scrollTo(0,0)},per(i){period=i;draw()},cerrar:close,venta:saleView,producto:prodForm,cliente:clientView,
  mas(id){const n=Number($('#mas').value);if(!Number.isInteger(n)||!n){$('#maserr').textContent='Pon un número entero.';return}save('entrada',{producto:id,cant:n,fecha:day()});draw();prodForm(id)},
  borrar(id){const r=db[id];if(!confirm({abono:'¿Quitar este abono?',venta:'¿Eliminar esta venta? El perfume vuelve al inventario.',producto:'¿Eliminar este perfume? Sus ventas se quedan.'}[r.tipo]))return;
   del(id);if(r.tipo==='venta')pays(id).forEach(a=>del(a.id));if(r.tipo==='abono'){draw();saleView(r.datos.venta)}else close()},
